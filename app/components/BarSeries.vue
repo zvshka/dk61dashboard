@@ -1,30 +1,33 @@
 <script setup lang="ts">
+import type { ChartCategory } from '@nuxt/ui'
 import type { DailyPoint } from '#shared/types/stats'
 
 /**
- * Простая столбчатая диаграмма по дням.
- * Специально без библиотек: UChart требует @tanstack/charts, а для 14 столбиков
- * хватает div'ов с высотой в процентах.
+ * Активность по дням на UChart (Nuxt UI → @tanstack/charts).
+ * Наружу отдаём тот же интерфейс, что и раньше: массив точек с ISO-датой.
  */
 const props = withDefaults(defineProps<{
   points: DailyPoint[]
   label?: string
+  color?: string
 }>(), {
-  label: 'Активность по дням'
+  label: 'Активность по дням',
+  color: 'primary'
 })
 
-const maxValue = computed(() => Math.max(1, ...props.points.map(point => point.count)))
 const total = computed(() => props.points.reduce((sum, point) => sum + point.count, 0))
 
-function barHeight(count: number): string {
-  if (count === 0) return '2px'
-  return `${Math.max(6, Math.round((count / maxValue.value) * 100))}%`
-}
+/** Ось X подписываем коротко: 26.11 вместо 2026-11-26. */
+const rows = computed<{ date: string, count: number }[]>(() =>
+  props.points.map((point) => {
+    const [, month, day] = point.date.split('-')
+    return { date: `${day}.${month}`, count: point.count }
+  })
+)
 
-function dayLabel(date: string): string {
-  const [, month, day] = date.split('-')
-  return `${day}.${month}`
-}
+const categories = computed<ChartCategory<{ date: string, count: number }>[]>(() => [
+  { key: 'count', label: 'Команды', color: props.color }
+])
 </script>
 
 <template>
@@ -39,22 +42,16 @@ function dayLabel(date: string): string {
       </p>
     </div>
 
-    <div
-      v-if="points.length"
-      class="flex items-end gap-1 h-32"
-    >
-      <div
-        v-for="point in points"
-        :key="point.date"
-        class="group flex h-full flex-1 items-end"
-        :title="`${dayLabel(point.date)} — ${point.count}`"
-      >
-        <div
-          class="w-full rounded-t-sm bg-primary/25 transition-colors group-hover:bg-primary/50"
-          :style="{ height: barHeight(point.count) }"
-        />
-      </div>
-    </div>
+    <UChart
+      v-if="rows.length"
+      type="bar"
+      :data="rows"
+      index="date"
+      :categories="categories"
+      :legend="false"
+      :height="180"
+      :format="value => String(value)"
+    />
 
     <p
       v-else
@@ -62,13 +59,5 @@ function dayLabel(date: string): string {
     >
       Данных пока нет.
     </p>
-
-    <div
-      v-if="points.length"
-      class="flex justify-between text-xs text-dimmed"
-    >
-      <span>{{ dayLabel(points[0]!.date) }}</span>
-      <span>{{ dayLabel(points[points.length - 1]!.date) }}</span>
-    </div>
   </div>
 </template>

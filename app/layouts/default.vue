@@ -27,11 +27,11 @@ const navItems = computed<NavigationMenuItem[]>(() => [
 </script>
 
 <template>
-  <UDashboardGroup>
+  <UDashboardGroup storage-key="dk61-dashboard">
     <UDashboardSidebar
       collapsible
       :default-size="18"
-      :min-size="12"
+      :min-size="18"
       :max-size="26"
     >
       <template #header>
