@@ -10,7 +10,7 @@
                  └── Discord OAuth2 (код авторизации)
 ```
 
-- **Вход** — OAuth2 Authorization Code: браузер уходит на `discord.com/oauth2/authorize`, Nuxt меняет `code` на токен и забирает профиль и список серверов.
+- **Вход** — OAuth2 Authorization Code **с PKCE**: браузер уходит на `discord.com/oauth2/authorize`, Nuxt меняет `code` на токен и забирает профиль и список серверов. PKCE (`S256`) обязателен и защищает от перехвата кода; `client_secret` при обмене кода не требуется — Discord принимает `code_verifier` вместо него.
 - **Сессия** — подписанная (sealed) cookie `h3`; живёт 7 дней. В ней только `id`, имя, аватар и список серверов, где у пользователя есть право «Управлять сервером».
 - **Токен доступа Discord в сессии не хранится** — серверу он больше не нужен.
 - **Админ-токен бота** (`API_ADMIN_TOKEN`) живёт только в серверных роутах Nuxt и никогда не попадает в браузер.
@@ -31,10 +31,10 @@
    ```
 4. **Discord Developer Portal** → ваше приложение → *OAuth2*:
    - **Redirects**: `http://localhost:3000/api/auth/discord/callback`
-   - **Client Secret**: скопировать в `.env` дашборда (`NUXT_DISCORD_CLIENT_SECRET`)
+   - **Client Secret** — по желанию: скопировать в `.env` (`NUXT_DISCORD_CLIENT_SECRET`). Без него вход работает через PKCE.
 5. Открыть <http://localhost:3000> и нажать «Войти через Discord».
 
-> Без `NUXT_DISCORD_CLIENT_SECRET` кнопка входа вернёт на страницу с подсказкой — это ожидаемо.
+> Без `NUXT_DISCORD_CLIENT_ID` кнопка входа вернёт на страницу с подсказкой — это ожидаемо.
 
 ## Переменные окружения
 
@@ -43,7 +43,7 @@
 | Переменная | Обязательна | Что это |
 |---|---|---|
 | `NUXT_DISCORD_CLIENT_ID` | да | Client ID приложения (тот же, что `BOT_CLIENT_ID` у бота) |
-| `NUXT_DISCORD_CLIENT_SECRET` | да | Client Secret из Developer Portal |
+| `NUXT_DISCORD_CLIENT_SECRET` | нет | Client Secret из Developer Portal. Не нужен: обмен кода идёт через PKCE, но с секретом тоже работает |
 | `NUXT_SESSION_PASSWORD` | да | Пароль подписи cookie-сессии, не короче 32 символов |
 | `NUXT_BOT_API_URL` | да | Адрес API бота, по умолчанию `http://localhost:4000` |
 | `NUXT_BOT_API_TOKEN` | да | `API_ADMIN_TOKEN` бота |

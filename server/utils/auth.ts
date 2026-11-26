@@ -61,8 +61,53 @@ export function getRedirectUri(event: H3Event): string {
   return `${getRequestURL(event).origin}/api/auth/discord/callback`
 }
 
-/** Ссылка на вход в Discord (Authorization Code flow). */
-export function buildAuthorizeUrl(event: H3Event, state: string): string {
+const BASE64URL_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_'
+
+function toBase64Url(bytes: Uint8Array): string {
+  let result = ''
+  for (let index = 0; index < bytes.length; index += 3) {
+    const first = bytes[index] ?? 0
+    const second = bytes[index + 1]
+    const third = bytes[index + 2]
+
+    result += BASE64URL_ALPHABET[first >> 2]
+    result += BASE64URL_ALPHABET[((first & 0b11) << 4) | ((second ?? 0) >> 4)]
+    if (second === undefined) break
+    result += BASE64URL_ALPHABET[((second & 0b1111) << 2) | ((third ?? 0) >> 6)]
+    if (third === undefined) break
+    result += BASE64URL_ALPHABET[third & 0b111111]
+  }
+  return result
+}
+
+function asciiBytes(value: string): Uint8Array {
+  const bytes = new Uint8Array(value.length)
+  for (let index = 0; index < value.length; index++) {
+    bytes[index] = value.charCodeAt(index)
+  }
+  return bytes
+}
+
+/**
+ * PKCE (RFC 7636): verifier остаётся в сессии, challenge уходит в Discord.
+ * Благодаря этому обмен кода работает даже без client_secret — Discord
+ * разрешает `code_verifier` вместо секрета для authorization code grant.
+ */
+export async function createPkcePair(): Promise<{ verifier: string, challenge: string }> {
+  const random = new Uint8Array(32)
+  globalThis.crypto.getRandomValues(random)
+  const verifier = toBase64Url(random)
+
+  const subtle = (globalThis.crypto as unknown as {
+    subtle: { digest: (algorithm: string, data: Uint8Array) => Promise<ArrayBuffer> }
+  }).subtle
+  const digest = await subtle.digest('SHA-256', asciiBytes(verifier))
+
+  return { verifier, challenge: toBase64Url(new Uint8Array(digest)) }
+}
+
+/** Ссылка на вход в Discord (Authorization Code flow + PKCE). */
+export function buildAuthorizeUrl(event: H3Event, state: string, codeChallenge: string): string {
   const config = useRuntimeConfig(event)
   const url = new URL('https://discord.com/oauth2/authorize')
   url.searchParams.set('client_id', config.discordClientId)
@@ -70,12 +115,15 @@ export function buildAuthorizeUrl(event: H3Event, state: string): string {
   url.searchParams.set('response_type', 'code')
   url.searchParams.set('scope', 'identify guilds')
   url.searchParams.set('state', state)
+  url.searchParams.set('code_challenge', codeChallenge)
+  url.searchParams.set('code_challenge_method', 'S256')
   // consent заставляет Discord показать экран подтверждения даже при повторном входе.
   url.searchParams.set('prompt', 'consent')
   return url.toString()
 }
 
+/** Для входа достаточно client_id: секрет нужен только если он настроен. */
 export function isDiscordConfigured(event: H3Event): boolean {
   const config = useRuntimeConfig(event)
-  return Boolean(config.discordClientId && config.discordClientSecret)
+  return Boolean(config.discordClientId)
 }

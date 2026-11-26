@@ -44,19 +44,30 @@ export default defineEventHandler(async (event) => {
     return sendRedirect(event, '/login?error=state_mismatch')
   }
 
+  const verifier = session.data.oauthVerifier
+  if (!verifier) {
+    return sendRedirect(event, '/login?error=missing_verifier')
+  }
+
   const config = useRuntimeConfig(event)
 
   try {
+    const form = new URLSearchParams({
+      client_id: config.discordClientId,
+      grant_type: 'authorization_code',
+      code,
+      redirect_uri: getRedirectUri(event),
+      code_verifier: verifier
+    })
+    // Секрет не обязателен: Discord принимает PKCE-verifier вместо него.
+    if (config.discordClientSecret) {
+      form.set('client_secret', config.discordClientSecret)
+    }
+
     const token = await $fetch<DiscordTokenResponse>('https://discord.com/api/oauth2/token', {
       method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: new URLSearchParams({
-        client_id: config.discordClientId,
-        client_secret: config.discordClientSecret,
-        grant_type: 'authorization_code',
-        code,
-        redirect_uri: getRedirectUri(event)
-      }).toString()
+      body: form.toString()
     })
 
     const authorization = { Authorization: `Bearer ${token.access_token}` }
@@ -83,7 +94,8 @@ export default defineEventHandler(async (event) => {
         avatar: profile.avatar
       },
       guilds: manageable,
-      oauthState: ''
+      oauthState: '',
+      oauthVerifier: ''
     })
 
     return sendRedirect(event, '/servers')

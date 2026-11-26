@@ -1,5 +1,5 @@
 /**
- * Начало входа: генерируем state, кладём его в сессию и уводим пользователя на Discord.
+ * Начало входа: state и PKCE-verifier кладём в сессию, пользователя уводим на Discord.
  */
 export default defineEventHandler(async (event) => {
   if (!isDiscordConfigured(event)) {
@@ -8,7 +8,9 @@ export default defineEventHandler(async (event) => {
 
   const session = await getAuthSession(event)
   const state = globalThis.crypto.randomUUID()
-  await session.update({ oauthState: state })
+  const { verifier, challenge } = await createPkcePair()
 
-  return sendRedirect(event, buildAuthorizeUrl(event, state))
+  await session.update({ oauthState: state, oauthVerifier: verifier })
+
+  return sendRedirect(event, buildAuthorizeUrl(event, state, challenge))
 })

@@ -22,6 +22,8 @@ export interface AuthSession {
   user?: DiscordUser
   guilds?: ManageableGuild[]
   oauthState?: string
+  /** code_verifier для PKCE, живёт между редиректом на Discord и возвратом. */
+  oauthVerifier?: string
 }
 
 export interface GuildSettings {

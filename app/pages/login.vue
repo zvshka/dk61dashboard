@@ -4,9 +4,10 @@ useSeoMeta({ title: 'Вход — DK61' })
 const route = useRoute()
 
 const errorMessages: Record<string, string> = {
-  not_configured: 'Вход ещё не настроен: добавьте NUXT_DISCORD_CLIENT_SECRET в файл .env и перезапустите сервер.',
-  oauth_failed: 'Discord отклонил вход. Проверьте client secret и redirect URI в Developer Portal.',
+  not_configured: 'Вход ещё не настроен: добавьте NUXT_DISCORD_CLIENT_ID в файл .env и перезапустите сервер.',
+  oauth_failed: 'Discord отклонил вход. Проверьте redirect URI в Developer Portal и client secret, если он задан.',
   state_mismatch: 'Сессия входа истекла. Попробуйте войти снова.',
+  missing_verifier: 'Сессия входа потерялась (PKCE). Попробуйте войти снова.',
   missing_code: 'Discord не вернул код авторизации. Попробуйте снова.',
   access_denied: 'Вы отменили вход в Discord.'
 }
