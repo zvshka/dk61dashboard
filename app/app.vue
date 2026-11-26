@@ -47,7 +47,7 @@ const menuItems = computed<DropdownMenuItem[]>(() => [
           to="/servers"
           class="focus-visible:outline-3 outline-primary/25 rounded-md p-1 -ms-1"
         >
-          <AppLogo class="w-auto h-6 shrink-0" />
+          <AppLogo class="text-xl" />
         </NuxtLink>
       </template>
 

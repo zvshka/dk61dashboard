@@ -38,15 +38,48 @@ const form = reactive({
   voiceDefaultLimit: settings.value?.voiceDefaultLimit ?? null as number | null
 })
 
-const toOptions = (list: ChannelOption[] | undefined) =>
-  (list ?? []).map(channel => ({ label: `# ${channel.name}`, value: channel.id }))
+/** Приводим форму к виду, который принимает API. */
+function toPayload(): GuildSettingsPatch {
+  return {
+    prefix: form.prefix.trim() || null,
+    quotesPrefix: form.quotesPrefix.trim() || '\\',
+    starboardEmoji: form.starboardEmoji.trim() || null,
+    starboardChannel: form.starboardChannel,
+    starboardCount: form.starboardCount ?? 3,
+    proposalChannel: form.proposalChannel,
+    voiceHubChannel: form.voiceHubChannel,
+    voiceCategory: form.voiceCategory,
+    voiceNameTemplate: form.voiceNameTemplate.trim() || null,
+    voiceDefaultLimit: form.voiceDefaultLimit
+  }
+}
 
-const textChannels = computed(() => toOptions(channelsData.value?.text))
-const voiceChannels = computed(() => toOptions(channelsData.value?.voice))
-const categories = computed(() => toOptions(channelsData.value?.categories))
+/** Состояние, которое сейчас лежит на сервере: с ним сравниваем форму. */
+const savedState = ref<GuildSettingsPatch>(toPayload())
 
-const saving = ref(false)
-const toast = useToast()
+const saveStatus = ref<'idle' | 'pending' | 'saving' | 'saved' | 'error'>('idle')
+const saveError = ref<string | null>(null)
+const lastSavedAt = ref<Date | null>(null)
+
+/** Только изменённые поля — лишнего в базу не отправляем. */
+const changedPatch = computed<GuildSettingsPatch>(() => {
+  const current = toPayload()
+  const patch: Record<string, unknown> = {}
+
+  for (const key of Object.keys(current) as (keyof GuildSettingsPatch)[]) {
+    if (JSON.stringify(current[key]) !== JSON.stringify(savedState.value[key])) {
+      patch[key] = current[key]
+    }
+  }
+
+  return patch as GuildSettingsPatch
+})
+
+const hasChanges = computed(() => Object.keys(changedPatch.value).length > 0)
+
+let debounceTimer: ReturnType<typeof setTimeout> | null = null
+let saveInFlight = false
+let resaveNeeded = false
 
 function errorText(exception: unknown): string {
   const err = exception as { data?: { statusMessage?: string, message?: string }, statusMessage?: string }
@@ -54,39 +87,102 @@ function errorText(exception: unknown): string {
 }
 
 async function save() {
-  saving.value = true
-  try {
-    const payload: GuildSettingsPatch = {
-      prefix: form.prefix.trim() || null,
-      quotesPrefix: form.quotesPrefix.trim() || '\\',
-      starboardEmoji: form.starboardEmoji.trim() || null,
-      starboardChannel: form.starboardChannel,
-      starboardCount: form.starboardCount ?? 3,
-      proposalChannel: form.proposalChannel,
-      voiceHubChannel: form.voiceHubChannel,
-      voiceCategory: form.voiceCategory,
-      voiceNameTemplate: form.voiceNameTemplate.trim() || null,
-      voiceDefaultLimit: form.voiceDefaultLimit
+  // Ручное сохранение отменяет отложенное, иначе таймер дёрнет save() ещё раз.
+  if (debounceTimer) {
+    clearTimeout(debounceTimer)
+    debounceTimer = null
+  }
+
+  if (saveInFlight) {
+    resaveNeeded = true
+    return
+  }
+  if (!hasChanges.value) {
+    if (saveStatus.value === 'pending') {
+      saveStatus.value = 'idle'
     }
+    return
+  }
 
-    await $fetch(`/api/guilds/${id}/settings`, { method: 'PATCH', body: payload })
+  const patch = changedPatch.value
+  saveInFlight = true
+  saveStatus.value = 'saving'
+  saveError.value = null
 
-    toast.add({
-      title: 'Настройки сохранены',
-      icon: 'i-lucide-check',
-      color: 'success'
-    })
+  try {
+    await $fetch(`/api/guilds/${id}/settings`, { method: 'PATCH', body: patch })
+
+    savedState.value = { ...savedState.value, ...patch }
+    lastSavedAt.value = new Date()
+    saveStatus.value = 'saved'
   } catch (exception) {
-    toast.add({
-      title: 'Не удалось сохранить',
-      description: errorText(exception),
-      icon: 'i-lucide-alert-triangle',
-      color: 'error'
-    })
+    saveStatus.value = 'error'
+    saveError.value = errorText(exception)
   } finally {
-    saving.value = false
+    saveInFlight = false
+
+    // Пока шёл запрос, пользователь мог изменить что-то ещё.
+    if (resaveNeeded) {
+      resaveNeeded = false
+      scheduleSave(0)
+    } else if (hasChanges.value && saveStatus.value !== 'error') {
+      scheduleSave()
+    }
   }
 }
+
+/** Небольшая пауза, чтобы не отправлять запрос на каждое нажатие клавиши. */
+function scheduleSave(delay = 700) {
+  if (debounceTimer) clearTimeout(debounceTimer)
+
+  saveStatus.value = 'pending'
+  debounceTimer = setTimeout(() => {
+    debounceTimer = null
+    void save()
+  }, delay)
+}
+
+watch(form, () => {
+  if (!hasChanges.value) {
+    saveStatus.value = 'idle'
+    return
+  }
+
+  saveError.value = null
+  scheduleSave()
+}, { deep: true })
+
+const statusText = computed(() => {
+  switch (saveStatus.value) {
+    case 'saving': return 'Сохранение…'
+    case 'pending': return 'Есть несохранённые изменения'
+    case 'error': return saveError.value ?? 'Не удалось сохранить'
+    case 'saved': return lastSavedAt.value ? `Сохранено в ${lastSavedAt.value.toLocaleTimeString('ru-RU')}` : 'Сохранено'
+    default: return 'Изменения сохраняются автоматически'
+  }
+})
+
+const statusColor = computed(() => {
+  if (saveStatus.value === 'error') return 'text-error'
+  if (saveStatus.value === 'saved') return 'text-success'
+  return 'text-muted'
+})
+
+const statusIcon = computed(() => {
+  switch (saveStatus.value) {
+    case 'saving': return 'i-lucide-loader-circle'
+    case 'error': return 'i-lucide-alert-triangle'
+    case 'saved': return 'i-lucide-check'
+    default: return 'i-lucide-cloud'
+  }
+})
+
+const toOptions = (list: ChannelOption[] | undefined) =>
+  (list ?? []).map(channel => ({ label: `# ${channel.name}`, value: channel.id }))
+
+const textChannels = computed(() => toOptions(channelsData.value?.text))
+const voiceChannels = computed(() => toOptions(channelsData.value?.voice))
+const categories = computed(() => toOptions(channelsData.value?.categories))
 </script>
 
 <template>
@@ -113,9 +209,21 @@ async function save() {
     <template v-else-if="data">
       <UPageHeader
         :title="data.guild.name"
-        description="Настройки бота DK61 на этом сервере. Изменения применяются сразу после сохранения."
+        description="Настройки бота DK61 на этом сервере. Всё сохраняется само — отдельная кнопка не нужна."
       >
         <template #links>
+          <span
+            class="inline-flex items-center gap-1.5 text-sm"
+            :class="statusColor"
+          >
+            <UIcon
+              :name="statusIcon"
+              class="size-4"
+              :class="saveStatus === 'saving' && 'animate-spin'"
+            />
+            {{ statusText }}
+          </span>
+
           <UButton
             to="/servers"
             label="К серверам"
@@ -123,11 +231,15 @@ async function save() {
             color="neutral"
             variant="ghost"
           />
+
           <UButton
             label="Сохранить"
             icon="i-lucide-save"
-            :loading="saving"
-            @click="save"
+            color="neutral"
+            variant="subtle"
+            :loading="saveStatus === 'saving'"
+            :disabled="!hasChanges"
+            @click="save()"
           />
         </template>
       </UPageHeader>
@@ -300,16 +412,6 @@ async function save() {
             </UFormField>
           </div>
         </UCard>
-      </div>
-
-      <div class="flex justify-end">
-        <UButton
-          label="Сохранить изменения"
-          icon="i-lucide-save"
-          size="lg"
-          :loading="saving"
-          @click="save"
-        />
       </div>
     </template>
   </UContainer>

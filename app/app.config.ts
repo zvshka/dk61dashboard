@@ -2,7 +2,8 @@ export default defineAppConfig({
   ui: {
     colors: {
       primary: 'green',
-      neutral: 'slate'
+      // slate давал синеватый оттенок в тёмной теме; neutral — чистый серый без примеси.
+      neutral: 'neutral'
     }
   }
 })

@@ -23,7 +23,7 @@ const errorText = computed(() => {
   <div class="flex items-center justify-center min-h-[calc(100vh-var(--ui-header-height))] px-4 py-12">
     <UCard class="w-full max-w-md">
       <div class="flex flex-col items-center text-center gap-4 py-4">
-        <AppLogo class="w-auto h-8" />
+        <AppLogo class="text-2xl" />
 
         <div>
           <h1 class="text-xl font-semibold text-highlighted">
