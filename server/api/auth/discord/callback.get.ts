@@ -86,6 +86,10 @@ export default defineEventHandler(async (event) => {
         owner: guild.owner
       }))
 
+    // Владелец/разработчик бота получает доступ к сводке по всем серверам.
+    // Если бот недоступен — просто считаем, что прав нет, и не ломаем вход.
+    const isDev = await botApi<boolean>(event, `/bot/devs/${profile.id}`).catch(() => false)
+
     await session.update({
       user: {
         id: profile.id,
@@ -94,11 +98,12 @@ export default defineEventHandler(async (event) => {
         avatar: profile.avatar
       },
       guilds: manageable,
+      isDev,
       oauthState: '',
       oauthVerifier: ''
     })
 
-    return sendRedirect(event, '/servers')
+    return sendRedirect(event, '/stats')
   } catch (error) {
     // Discord отвечает телом { error, error_description } — оно важнее статуса при отладке.
     const details = (error as { data?: unknown }).data

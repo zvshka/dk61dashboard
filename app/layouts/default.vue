@@ -1,12 +1,24 @@
 <script setup lang="ts">
 import type { NavigationMenuItem } from '@nuxt/ui'
+import type { GuildCard } from '#shared/types/auth'
 
 /**
- * Оболочка дашборда: слева постоянное меню, справа — панель текущей страницы.
- * Страницы сами рисуют свой UDashboardPanel (см. components/DashboardPage.vue),
- * поэтому layout не знает, что именно открыто.
+ * Оболочка дашборда: слева дерево навигации, справа — панель текущей страницы.
+ *
+ * Сверху «Моя статистика» (сводка по своим серверам), ниже — дерево серверов,
+ * у каждого раскрываются «Настройки» и «Статистика». Внизу — раздел разработчика,
+ * он виден только владельцу бота (флаг isDev приходит из сессии).
  */
-const { user, displayName } = useAuth()
+const { user, displayName, isDev } = useAuth()
+const route = useRoute()
+
+// Список серверов нужен только для дерева; кэшируется по ключу между переходами.
+const requestFetch = useRequestFetch()
+const { data: guildsData } = await useAsyncData('sidebar-guilds', () =>
+  requestFetch<{ guilds: GuildCard[] }>('/api/guilds')
+)
+
+const guilds = computed(() => guildsData.value?.guilds ?? [])
 
 const avatarUrl = computed(() =>
   user.value?.avatar
@@ -17,12 +29,29 @@ const avatarUrl = computed(() =>
 async function logout() {
   await $fetch('/api/auth/logout', { method: 'POST' })
   user.value = null
+  isDev.value = false
   await navigateTo('/login')
 }
 
-const navItems = computed<NavigationMenuItem[]>(() => [
-  { label: 'Серверы', icon: 'i-lucide-server', to: '/servers' },
+const topItems = computed<NavigationMenuItem[]>(() => [
   { label: 'Моя статистика', icon: 'i-lucide-chart-column', to: '/stats' }
+])
+
+/** Каждый сервер — раскрывающийся пункт с двумя действиями. */
+const guildItems = computed<NavigationMenuItem[]>(() =>
+  guilds.value.map(guild => ({
+    label: guild.name,
+    avatar: { src: guild.iconUrl ?? undefined, alt: guild.name },
+    defaultOpen: route.path.startsWith(`/servers/${guild.id}`),
+    children: [
+      { label: 'Настройки', icon: 'i-lucide-settings', to: `/servers/${guild.id}` },
+      { label: 'Статистика', icon: 'i-lucide-chart-line', to: `/servers/${guild.id}/stats` }
+    ]
+  }))
+)
+
+const devItems = computed<NavigationMenuItem[]>(() => [
+  { label: 'Статистика бота', icon: 'i-lucide-database', to: '/admin' }
 ])
 </script>
 
@@ -36,18 +65,51 @@ const navItems = computed<NavigationMenuItem[]>(() => [
     >
       <template #header>
         <NuxtLink
-          to="/servers"
+          to="/stats"
           class="flex items-center rounded-md focus-visible:outline-3 outline-primary/25"
         >
           <AppLogo class="text-lg" />
         </NuxtLink>
       </template>
 
-      <UNavigationMenu
-        :items="navItems"
-        orientation="vertical"
-        class="w-full"
-      />
+      <div class="flex flex-col gap-1">
+        <UNavigationMenu
+          :items="topItems"
+          orientation="vertical"
+          class="w-full"
+        />
+
+        <p class="mt-3 px-2.5 text-xs font-semibold uppercase tracking-wide text-dimmed">
+          Серверы
+        </p>
+
+        <p
+          v-if="!guilds.length"
+          class="px-2.5 py-1 text-sm text-muted"
+        >
+          Бот не добавлен ни на один ваш сервер
+        </p>
+
+        <UNavigationMenu
+          v-else
+          :key="String(route.params.id ?? 'root')"
+          :items="guildItems"
+          orientation="vertical"
+          class="w-full"
+        />
+
+        <template v-if="isDev">
+          <p class="mt-3 px-2.5 text-xs font-semibold uppercase tracking-wide text-dimmed">
+            Разработчик
+          </p>
+
+          <UNavigationMenu
+            :items="devItems"
+            orientation="vertical"
+            class="w-full"
+          />
+        </template>
+      </div>
 
       <template #footer>
         <div class="flex w-full items-center gap-2">

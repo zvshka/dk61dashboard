@@ -49,6 +49,15 @@ export async function requireGuildAccess(event: H3Event, guildId: string) {
   return { session, guild }
 }
 
+/** Страницы и роуты только для владельца/разработчика бота. */
+export async function requireDev(event: H3Event) {
+  const session = await requireUser(event)
+  if (!session.data.isDev) {
+    throw createError({ statusCode: 403, statusMessage: 'Доступно только разработчику бота' })
+  }
+  return session
+}
+
 /**
  * redirect_uri для Discord. Должен совпадать в запросе авторизации и при обмене кода,
  * поэтому вычисляем его из запроса, если в конфиге не задан явно.

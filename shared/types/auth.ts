@@ -21,6 +21,8 @@ export interface GuildCard extends ManageableGuild {
 export interface AuthSession {
   user?: DiscordUser
   guilds?: ManageableGuild[]
+  /** Владелец или разработчик бота — видит статистику по всем серверам. */
+  isDev?: boolean
   oauthState?: string
   /** code_verifier для PKCE, живёт между редиректом на Discord и возвратом. */
   oauthVerifier?: string

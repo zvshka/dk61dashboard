@@ -6,9 +6,11 @@ import type { DiscordUser } from '#shared/types/auth'
  */
 export function useAuth() {
   const user = useState<DiscordUser | null>('auth-user', () => null)
+  const isDev = useState<boolean>('auth-is-dev', () => false)
 
   return {
     user,
+    isDev,
     loggedIn: computed(() => Boolean(user.value)),
     displayName: computed(() => user.value?.globalName || user.value?.username || '')
   }

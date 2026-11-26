@@ -27,21 +27,25 @@ app/                        код, который выполняется в б�
 ├── app.config.ts           палитра Nuxt UI (primary: green, neutral: neutral)
 ├── assets/css/main.css     подключение Tailwind + тема
 ├── layouts/
-│   └── default.vue         каркас дашборда: сайдбар + панель страницы
+│   └── default.vue         каркас: дерево серверов в сайдбаре + панель страницы
 ├── components/
 │   ├── AppLogo.vue         логотип DK61 (размер задаётся через font-size)
 │   ├── DashboardPage.vue   панель страницы: шапка с кнопками + тело
 │   ├── KpiCard.vue         карточка одного показателя
-│   ├── BarSeries.vue       столбчатая диаграмма по дням (без библиотек)
+│   ├── BarSeries.vue       график активности на UChart (@tanstack/charts)
+│   ├── StatsOverview.vue   KPI + график + топ команд + таблица серверов
 │   └── ServerTabs.vue      вкладки «Настройки / Статистика» внутри сервера
-├── composables/useAuth.ts  текущий пользователь из общего состояния
+├── composables/useAuth.ts  текущий пользователь и флаг разработчика
 ├── plugins/auth.ts         один раз за загрузку спрашивает /api/auth/me
-├── middleware/auth.global.ts  пускает только авторизованных (кроме /login)
+├── middleware/
+│   ├── auth.global.ts      пускает только авторизованных (кроме /login)
+│   └── dev-only.ts         закрывает /admin для не-разработчиков
 └── pages/
-    ├── index.vue           редирект на /servers
+    ├── index.vue           редирект на /stats
     ├── login.vue           вход (layout: false — без сайдбара)
-    ├── stats.vue           моя статистика по всем серверам
-    ├── servers/index.vue   список серверов
+    ├── stats.vue           моя статистика по всем своим серверам
+    ├── admin.vue           статистика по всем серверам бота (только разработчик)
+    ├── servers/index.vue   редирект на /stats (серверы живут в дереве сайдбара)
     └── servers/[id]/
         ├── index.vue       настройки сервера (автосохранение)
         └── stats.vue       статистика сервера
@@ -50,9 +54,9 @@ server/                     только сервер, в браузер не п
 ├── api/
 │   ├── auth/               дискорд-вход: discord, discord/callback, me, logout
 │   ├── guilds/             список серверов, настройки, каналы, статистика
-│   └── stats/summary.get.ts  сводка по всем серверам пользователя
+│   └── stats/              summary.get.ts — мои серверы, global.get.ts — все (dev)
 └── utils/
-    ├── auth.ts             сессия, проверка прав, PKCE, redirect_uri
+    ├── auth.ts             сессия, проверки прав, PKCE, redirect_uri
     └── bot-api.ts          клиент API бота (подставляет админ-токен)
 
 shared/types/               типы, общие для app и server
@@ -70,7 +74,8 @@ Authorization Code flow с **PKCE (S256)** — секрет приложения
 3. Колбэк сверяет `state`, меняет `code` на токен (в теле передаётся `code_verifier`; `client_secret` добавляется, только если он задан в `.env`).
 4. По токену запрашиваются профиль и список серверов.
 5. В сессию попадают только `id`, имя, аватар и серверы, где у пользователя есть право **Manage Server** (или он владелец). Токен Discord нигде не сохраняется.
-6. Редирект на `/servers`.
+6. Там же спрашиваем у бота `/bot/devs/:id`, владелец ли это бота, и кладём в сессию флаг `isDev`.
+7. Редирект на `/stats`.
 
 Сессия — запечатанная cookie `h3` (`useSession`), живёт 7 дней, подписана `NUXT_SESSION_PASSWORD`.
 
@@ -98,9 +103,20 @@ Authorization Code flow с **PKCE (S256)** — секрет приложения
 | Участники, каналы, роли, бусты | Discord (кэш бота) | `/bot/guilds/:id/stats` |
 | Использования команд, топ, серия по дням | `Stat` по `additionalData->>'guild'` | там же |
 | Контент бота (комнаты, профили, предложения, звёзды) | Prisma-модели | там же |
-| Сводка по всем серверам | всё выше, но `guild IN (...)` | `/bot/stats/summary?guildIds=…` |
+| Сводка по своим серверам | всё выше, но `guild IN (…)` | `/bot/stats/summary?guildIds=…` |
+| Сводка по всем серверам бота | то же, но без списка — бот берёт свои гильдии | `/bot/stats/summary` |
 
-Диаграмма — обычные `div` с высотой в процентах (`BarSeries.vue`). `UChart` из Nuxt UI требует `@tanstack/charts`, поэтому обошлись без лишней зависимости.
+Графики — `UChart` из Nuxt UI поверх `@tanstack/charts` (столбцы по дням, оси, сетка, тултипы).
+
+### Кто что видит
+
+| Страница | Кому доступна |
+|---|---|
+| `/stats` — «Моя статистика» | каждому: только серверы, где у него есть Manage Server |
+| `/servers/:id` и `/servers/:id/stats` | только админам этого сервера (`requireGuildAccess`) |
+| `/admin` — «Статистика бота» | только владельцу/разработчику (`requireDev` + флаг `isDev` в сессии) |
+
+Список серверов для `/stats` берётся из сессии, а не из запроса браузера, поэтому подставить чужие серверы нельзя. Глобальная сводка доступна лишь тому, кого бот считает своим разработчиком (`/bot/devs/:id`).
 
 ## API дашборда
 
@@ -110,21 +126,22 @@ Authorization Code flow с **PKCE (S256)** — секрет приложения
 |---|---|---|
 | `GET` | `/api/auth/discord` | редирект на Discord |
 | `GET` | `/api/auth/discord/callback` | обмен кода, сохранение сессии |
-| `GET` | `/api/auth/me` | текущий пользователь |
+| `GET` | `/api/auth/me` | текущий пользователь и флаг `isDev` |
 | `POST` | `/api/auth/logout` | выход |
 | `GET` | `/api/guilds` | серверы пользователя, где есть бот |
 | `GET` | `/api/guilds/:id/settings` | настройки сервера |
 | `PATCH` | `/api/guilds/:id/settings` | частичное обновление |
 | `GET` | `/api/guilds/:id/channels` | каналы и категории |
 | `GET` | `/api/guilds/:id/stats` | статистика сервера |
-| `GET` | `/api/stats/summary` | сводка по всем серверам |
+| `GET` | `/api/stats/summary` | сводка по серверам пользователя |
+| `GET` | `/api/stats/global` | сводка по всем серверам бота (только dev) |
 
 ## Что добавлено в API бота
 
 В `../dk61rewrite/src/api/controllers/`:
 
 - `guildSettings.ts` — `GET/PATCH /bot/guilds/:id/settings`, `GET /bot/guilds/:id/channels`;
-- `botStats.ts` — `GET /bot/guilds/:id/stats`, `GET /bot/stats/summary`.
+- `botStats.ts` — `GET /bot/guilds/:id/stats`, `GET /bot/stats/summary` (с `guildIds` — выбранные серверы, без них — все серверы бота).
 
 В `src/configs/api.ts` API включён (`enabled: true`), поэтому боту теперь нужны `API_PORT` и `API_ADMIN_TOKEN` в `.env`.
 
