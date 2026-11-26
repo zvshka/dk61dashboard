@@ -30,9 +30,9 @@ const navItems = computed<NavigationMenuItem[]>(() => [
   <UDashboardGroup>
     <UDashboardSidebar
       collapsible
-      :default-size="16"
+      :default-size="18"
       :min-size="12"
-      :max-size="24"
+      :max-size="26"
     >
       <template #header>
         <NuxtLink
@@ -62,8 +62,10 @@ const navItems = computed<NavigationMenuItem[]>(() => [
             color="error"
             variant="soft"
             icon="i-lucide-log-out"
-            label="Выйти"
             size="sm"
+            square
+            aria-label="Выйти"
+            title="Выйти"
             @click="logout()"
           />
         </div>
