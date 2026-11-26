@@ -160,10 +160,14 @@ Postgres берётся из `DATABASE_URL` бота. Если схема ушл
 
 [Developer Portal](https://discord.com/developers/applications) → ваше приложение → **OAuth2**:
 
-- **Redirects**: `http://localhost:3000/api/auth/discord/callback`
+- **Redirects**: `http://localhost:3000/api/auth/discord/callback` (для боевого домена — свой адрес)
 - **Client Secret** — по желанию (вход работает и без него, через PKCE).
 
-Важно: `client_id` в `.env` должен принадлежать **тому же приложению**, чей `BOT_TOKEN` у бота (проверить: `GET /api/v10/applications/@me` с заголовком `Authorization: Bot <token>` — поле `id`).
+Важно: redirect URI должен быть зарегистрирован **в том приложении, чей `client_id` указан в `.env`** — Discord сравнивает строку побайтово и на любое расхождение отвечает «Некорректный oauth2 uri».
+
+Приложение для входа **не обязано** совпадать с приложением бота. OAuth нужен только чтобы получить `identify guilds`; наличие бота на сервере и признак «разработчик» проверяются через API бота (`/bot/guilds`, `/bot/devs/:id`) и от `client_id` не зависят. Совпадать они могут просто для единого названия в окне авторизации.
+
+У нас так и есть: локально вход идёт через тестовое приложение `testo` (`460719503462891531`), потому что его redirect URI на `localhost` уже зарегистрирован, а в приложении реального бота (`595909192678768652`) — только боевой адрес. Для продакшена в `NUXT_DISCORD_CLIENT_ID` ставится ID реального бота.
 
 ### 3. Дашборд
 
@@ -178,12 +182,12 @@ pnpm dev             # http://localhost:3000
 
 | Переменная | Обяз. | Что это |
 |---|---|---|
-| `NUXT_DISCORD_CLIENT_ID` | да | Client ID приложения |
-| `NUXT_DISCORD_CLIENT_SECRET` | нет | Client Secret (PKCE работает и без него) |
+| `NUXT_DISCORD_CLIENT_ID` | да | Приложение, через которое входят в панель. В нём должен быть зарегистрирован redirect URI (совпадать с приложением бота не обязано) |
+| `NUXT_DISCORD_CLIENT_SECRET` | нет | Client Secret того же приложения (PKCE работает и без него) |
 | `NUXT_SESSION_PASSWORD` | да | Пароль подписи cookie-сессии, ≥32 символов |
 | `NUXT_BOT_API_URL` | да | Адрес API бота, `http://localhost:4000` |
 | `NUXT_BOT_API_TOKEN` | да | `API_ADMIN_TOKEN` бота |
-| `NUXT_PUBLIC_DISCORD_CLIENT_ID` | нет | Client ID для ссылки-приглашения |
+| `NUXT_PUBLIC_DISCORD_CLIENT_ID` | нет | Client ID **приложения бота** — для ссылки-приглашения (не секрет) |
 | `NUXT_DISCORD_REDIRECT_URI` | нет | Переопределить redirect_uri (прокси/боевой домен) |
 
 Сменить пароль сессии = разлогинить всех.
