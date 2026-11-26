@@ -22,6 +22,8 @@ const loadError = computed(() => {
   return err.data?.statusMessage ?? err.statusMessage ?? 'Не удалось загрузить настройки'
 })
 
+const pageTitle = computed(() => data.value?.guild.name ?? 'Настройки сервера')
+
 const settings = computed(() => data.value?.settings ?? null)
 
 /** Форма инициализируется один раз, из ответа сервера. */
@@ -186,7 +188,35 @@ const categories = computed(() => toOptions(channelsData.value?.categories))
 </script>
 
 <template>
-  <UContainer class="py-8 space-y-6">
+  <DashboardPage
+    :title="pageTitle"
+    icon="i-lucide-settings"
+  >
+    <template #actions>
+      <span
+        class="me-1 hidden items-center gap-1.5 text-sm sm:inline-flex"
+        :class="statusColor"
+      >
+        <UIcon
+          :name="statusIcon"
+          class="size-4"
+          :class="saveStatus === 'saving' && 'animate-spin'"
+        />
+        {{ statusText }}
+      </span>
+
+      <UButton
+        label="Сохранить"
+        icon="i-lucide-save"
+        color="neutral"
+        variant="subtle"
+        size="sm"
+        :loading="saveStatus === 'saving'"
+        :disabled="!hasChanges"
+        @click="save()"
+      />
+    </template>
+
     <UAlert
       v-if="loadError"
       color="error"
@@ -194,57 +224,12 @@ const categories = computed(() => toOptions(channelsData.value?.categories))
       icon="i-lucide-alert-triangle"
       title="Не удалось открыть сервер"
       :description="loadError"
-    >
-      <template #actions>
-        <UButton
-          to="/servers"
-          label="К списку серверов"
-          size="sm"
-          color="error"
-          variant="subtle"
-        />
-      </template>
-    </UAlert>
+    />
 
     <template v-else-if="data">
-      <UPageHeader
-        :title="data.guild.name"
-        description="Настройки бота DK61 на этом сервере. Всё сохраняется само — отдельная кнопка не нужна."
-      >
-        <template #links>
-          <span
-            class="inline-flex items-center gap-1.5 text-sm"
-            :class="statusColor"
-          >
-            <UIcon
-              :name="statusIcon"
-              class="size-4"
-              :class="saveStatus === 'saving' && 'animate-spin'"
-            />
-            {{ statusText }}
-          </span>
+      <ServerTabs :id="id" />
 
-          <UButton
-            to="/servers"
-            label="К серверам"
-            icon="i-lucide-arrow-left"
-            color="neutral"
-            variant="ghost"
-          />
-
-          <UButton
-            label="Сохранить"
-            icon="i-lucide-save"
-            color="neutral"
-            variant="subtle"
-            :loading="saveStatus === 'saving'"
-            :disabled="!hasChanges"
-            @click="save()"
-          />
-        </template>
-      </UPageHeader>
-
-      <div class="grid gap-6 lg:grid-cols-2 items-start">
+      <div class="grid gap-4 items-start lg:grid-cols-2">
         <UCard>
           <template #header>
             <h2 class="font-semibold text-highlighted">
@@ -414,5 +399,5 @@ const categories = computed(() => toOptions(channelsData.value?.categories))
         </UCard>
       </div>
     </template>
-  </UContainer>
+  </DashboardPage>
 </template>

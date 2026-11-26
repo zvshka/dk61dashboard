@@ -1,4 +1,7 @@
 <script setup lang="ts">
+// Страница входа живёт без дашборд-оболочки.
+definePageMeta({ layout: false })
+
 useSeoMeta({ title: 'Вход — DK61' })
 
 const route = useRoute()
@@ -20,9 +23,9 @@ const errorText = computed(() => {
 </script>
 
 <template>
-  <div class="flex items-center justify-center min-h-[calc(100vh-var(--ui-header-height))] px-4 py-12">
+  <div class="flex min-h-svh items-center justify-center px-4 py-12">
     <UCard class="w-full max-w-md">
-      <div class="flex flex-col items-center text-center gap-4 py-4">
+      <div class="flex flex-col items-center gap-4 py-4 text-center">
         <AppLogo class="text-2xl" />
 
         <div>

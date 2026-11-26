@@ -1,3 +1,4 @@
+/** Каналы и категории сервера — для выпадающих списков на странице настроек. */
 export default defineEventHandler(async (event) => {
   const id = getRouterParam(event, 'id')
   if (!id) {

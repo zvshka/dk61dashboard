@@ -1,14 +1,12 @@
 <script setup lang="ts">
 import type { GuildCard } from '#shared/types/auth'
 
-useSeoMeta({ title: 'Мои серверы — DK61' })
+useSeoMeta({ title: 'Серверы — DK61' })
 
 const requestFetch = useRequestFetch()
 const { data, error, status, refresh } = await useAsyncData('guilds', () =>
   requestFetch<{ guilds: GuildCard[] }>('/api/guilds')
 )
-
-const config = useRuntimeConfig()
 
 const guilds = computed(() => data.value?.guilds ?? [])
 
@@ -18,28 +16,45 @@ const errorMessage = computed(() => {
   return err.data?.statusMessage ?? err.statusMessage ?? 'Не удалось загрузить список серверов'
 })
 
+const config = useRuntimeConfig()
+
+/** Ссылка-приглашение собирается из публичного client id. */
 const inviteUrl = computed(() => {
   const clientId = config.public.discordClientId
   if (!clientId) return null
+
   const params = new URLSearchParams({
     client_id: clientId,
     scope: 'bot applications.commands',
     permissions: '8'
   })
+
   return `https://discord.com/oauth2/authorize?${params.toString()}`
 })
 </script>
 
 <template>
-  <UContainer class="py-8 space-y-8">
-    <UPageHeader
-      title="Мои серверы"
-      description="Выберите сервер, чтобы изменить настройки бота. Показаны только серверы, где у вас есть право «Управлять сервером» и где уже есть DK61."
-    />
+  <DashboardPage
+    title="Серверы"
+    icon="i-lucide-server"
+    description="Серверы, где у вас есть право «Управлять сервером» и где уже стоит бот DK61."
+  >
+    <template #actions>
+      <UButton
+        v-if="inviteUrl"
+        :to="inviteUrl"
+        target="_blank"
+        icon="i-simple-icons-discord"
+        label="Пригласить бота"
+        color="neutral"
+        variant="subtle"
+        size="sm"
+      />
+    </template>
 
     <div
       v-if="status === 'pending'"
-      class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3"
+      class="grid gap-4 sm:grid-cols-2 xl:grid-cols-3"
     >
       <USkeleton
         v-for="n in 3"
@@ -68,7 +83,7 @@ const inviteUrl = computed(() => {
     </UAlert>
 
     <UCard v-else-if="!guilds.length">
-      <div class="flex flex-col items-center text-center gap-3 py-6">
+      <div class="flex flex-col items-center gap-3 py-6 text-center">
         <UIcon
           name="i-lucide-server-off"
           class="size-10 text-muted"
@@ -93,7 +108,7 @@ const inviteUrl = computed(() => {
 
     <div
       v-else
-      class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3"
+      class="grid gap-4 sm:grid-cols-2 xl:grid-cols-3"
     >
       <UCard
         v-for="guild in guilds"
@@ -106,7 +121,7 @@ const inviteUrl = computed(() => {
             size="lg"
           />
           <div class="min-w-0">
-            <p class="font-medium text-highlighted truncate">
+            <p class="truncate font-medium text-highlighted">
               {{ guild.name }}
             </p>
             <p class="text-xs text-muted">
@@ -116,14 +131,26 @@ const inviteUrl = computed(() => {
         </div>
 
         <template #footer>
-          <UButton
-            :to="`/servers/${guild.id}`"
-            label="Настроить"
-            icon="i-lucide-settings"
-            block
-          />
+          <div class="flex gap-2">
+            <UButton
+              :to="`/servers/${guild.id}`"
+              label="Настройки"
+              icon="i-lucide-settings"
+              size="sm"
+              block
+            />
+            <UButton
+              :to="`/servers/${guild.id}/stats`"
+              label="Статистика"
+              icon="i-lucide-chart-column"
+              color="neutral"
+              variant="subtle"
+              size="sm"
+              block
+            />
+          </div>
         </template>
       </UCard>
     </div>
-  </UContainer>
+  </DashboardPage>
 </template>
