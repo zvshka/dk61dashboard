@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { DropdownMenuItem, NavigationMenuItem } from '@nuxt/ui'
+import type { NavigationMenuItem } from '@nuxt/ui'
 
 /**
  * Оболочка дашборда: слева постоянное меню, справа — панель текущей страницы.
@@ -23,13 +23,6 @@ async function logout() {
 const navItems = computed<NavigationMenuItem[]>(() => [
   { label: 'Серверы', icon: 'i-lucide-server', to: '/servers' },
   { label: 'Моя статистика', icon: 'i-lucide-chart-column', to: '/stats' }
-])
-
-const userMenu = computed<DropdownMenuItem[]>(() => [
-  { label: 'Серверы', icon: 'i-lucide-server', to: '/servers' },
-  { label: 'Моя статистика', icon: 'i-lucide-chart-column', to: '/stats' },
-  { type: 'separator' },
-  { label: 'Выйти', icon: 'i-lucide-log-out', onSelect: () => logout() }
 ])
 </script>
 
@@ -57,29 +50,23 @@ const userMenu = computed<DropdownMenuItem[]>(() => [
       />
 
       <template #footer>
-        <UDropdownMenu
-          :items="userMenu"
-          :content="{ align: 'start' }"
-          class="w-full"
-        >
+        <div class="flex w-full items-center gap-2">
+          <UAvatar
+            :src="avatarUrl"
+            :alt="displayName"
+            size="2xs"
+          />
+          <span class="min-w-0 flex-1 truncate text-sm text-default">{{ displayName }}</span>
+
           <UButton
-            color="neutral"
-            variant="ghost"
-            block
-            class="justify-start gap-2 px-2"
-          >
-            <UAvatar
-              :src="avatarUrl"
-              :alt="displayName"
-              size="2xs"
-            />
-            <span class="truncate text-sm">{{ displayName }}</span>
-            <UIcon
-              name="i-lucide-chevrons-up-down"
-              class="ms-auto size-4 text-muted"
-            />
-          </UButton>
-        </UDropdownMenu>
+            color="error"
+            variant="soft"
+            icon="i-lucide-log-out"
+            label="Выйти"
+            size="sm"
+            @click="logout()"
+          />
+        </div>
       </template>
     </UDashboardSidebar>
 
