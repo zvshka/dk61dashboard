@@ -1,0 +1,60 @@
+<script setup lang="ts">
+useSeoMeta({ title: 'Вход — DK61' })
+
+const route = useRoute()
+
+const errorMessages: Record<string, string> = {
+  not_configured: 'Вход ещё не настроен: добавьте NUXT_DISCORD_CLIENT_SECRET в файл .env и перезапустите сервер.',
+  oauth_failed: 'Discord отклонил вход. Проверьте client secret и redirect URI в Developer Portal.',
+  state_mismatch: 'Сессия входа истекла. Попробуйте войти снова.',
+  missing_code: 'Discord не вернул код авторизации. Попробуйте снова.',
+  access_denied: 'Вы отменили вход в Discord.'
+}
+
+const errorText = computed(() => {
+  const code = typeof route.query.error === 'string' ? route.query.error : null
+  if (!code) return null
+  return errorMessages[code] ?? `Не удалось войти (${code}).`
+})
+</script>
+
+<template>
+  <div class="flex items-center justify-center min-h-[calc(100vh-var(--ui-header-height))] px-4 py-12">
+    <UCard class="w-full max-w-md">
+      <div class="flex flex-col items-center text-center gap-4 py-4">
+        <AppLogo class="w-auto h-8" />
+
+        <div>
+          <h1 class="text-xl font-semibold text-highlighted">
+            Панель управления ботом
+          </h1>
+          <p class="mt-2 text-sm text-muted">
+            Войдите через Discord, чтобы управлять настройками DK61 на ваших серверах.
+          </p>
+        </div>
+
+        <UAlert
+          v-if="errorText"
+          color="error"
+          variant="subtle"
+          icon="i-lucide-alert-triangle"
+          :description="errorText"
+          class="text-left"
+        />
+
+        <UButton
+          to="/api/auth/discord"
+          external
+          size="lg"
+          icon="i-simple-icons-discord"
+          label="Войти через Discord"
+          block
+        />
+
+        <p class="text-xs text-muted">
+          Нужны права «Управлять сервером» на нужном сервере.
+        </p>
+      </div>
+    </UCard>
+  </div>
+</template>
