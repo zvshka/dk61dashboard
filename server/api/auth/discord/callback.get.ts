@@ -100,7 +100,9 @@ export default defineEventHandler(async (event) => {
 
     return sendRedirect(event, '/servers')
   } catch (error) {
-    console.error('[auth] не удалось обменять код на токен', error)
+    // Discord отвечает телом { error, error_description } — оно важнее статуса при отладке.
+    const details = (error as { data?: unknown }).data
+    console.error('[auth] не удалось обменять код на токен', details ?? error)
     return sendRedirect(event, '/login?error=oauth_failed')
   }
 })
